@@ -1,25 +1,15 @@
-/target/
-!.mvn/wrapper/maven-wrapper.jar
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
+# 测试报告与运行日志
+reports/allure-result/
+reports/allure-report/
+reports/failure_sources/
+logs/*.log
 
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/build/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
+# IDE
+.idea/
+.vscode/
