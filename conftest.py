@@ -1,42 +1,62 @@
 # -*- coding: utf-8 -*-
-"""pytest 全局 fixture：登录态、token 共享、UI driver、失败截图与页面源码留存"""
+"""pytest 全局 fixture：Session 登录态、UI driver、失败截图与页面源码留存"""
 import os
 import time
 import pytest
 import allure
 from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
+from selenium.webdriver.edge.service import Service as EdgeService
+from webdriver_manager.microsoft import EdgeChromiumDriverManager
 
 from common.http_client import HttpClient
 from api.user_api import UserApi
+from api.admin_api import AdminAuthApi
 
 SOURCE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reports", "failure_sources")
 os.makedirs(SOURCE_DIR, exist_ok=True)
 
+# 商城端测试账号（前端登录校验手机号格式，login_name 用 11 位手机号；可用环境变量覆盖）
+TEST_LOGIN_NAME = os.getenv("MALL_LOGIN_NAME", "13800000000")
+TEST_PASSWORD = os.getenv("MALL_PASSWORD", "123456")
+# 图形验证码（ShearCaptcha 剪切图）：MVC 版登录需校验验证码，自动化环境建议在后端关闭校验，或通过环境变量填入
+TEST_VERIFY_CODE = os.getenv("MALL_VERIFY_CODE", "")
+
+# 后台 admin 账号（库内现成：admin / 123456）
+ADMIN_NAME = os.getenv("ADMIN_NAME", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "123456")
+
 
 @pytest.fixture(scope="session")
 def http_client():
-    """会话级 HTTP 客户端，全程保持同一个 Session"""
+    """会话级 HTTP 客户端，全程保持同一个 Session（JSESSIONID cookie）"""
     return HttpClient()
 
 
 @pytest.fixture(scope="session")
-def login_token(http_client):
-    """session 级 fixture：登录一次，全用例复用 token"""
+def login_session(http_client):
+    """session 级 fixture：商城端登录一次，靠 Session cookie 保持登录态（本系统无 token）"""
     user_api = UserApi(http_client)
-    resp = user_api.login(username="test123", password="123456")
-    token = resp.json().get("data", {}).get("token")
-    if token:
-        http_client.session.headers.update({"token": token})
-        allure.attach(str(token), name="登录token")
-    return token
+    # 先访问商城验证码接口，建立 JSESSIONID 会话
+    http_client.send("GET", "/common/mall/kaptcha")
+    resp = user_api.login(TEST_LOGIN_NAME, TEST_PASSWORD, TEST_VERIFY_CODE)
+    allure.attach(resp.text[:200], name="商城登录返回")
+    return http_client
+
+
+@pytest.fixture(scope="session")
+def admin_client():
+    """session 级 fixture：后台 admin 登录态（独立 session 与账号体系）"""
+    client = HttpClient()
+    admin_api = AdminAuthApi(client)
+    resp = admin_api.login(ADMIN_NAME, ADMIN_PASSWORD, "")
+    allure.attach(resp.text[:200], name="后台登录返回")
+    return client
 
 
 # ---------- UI 自动化 ----------
 @pytest.fixture(scope="function")
 def driver(request):
-    driver = webdriver.Chrome(service=Service(ChromeDriverManager().install()))
+    driver = webdriver.Edge(service=EdgeService(EdgeChromiumDriverManager().install()))
     driver.maximize_window()
     driver.implicitly_wait(10)
     yield driver
